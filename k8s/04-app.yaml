@@ -101,12 +101,19 @@ spec:
             - containerPort: 8444
           resources:
             requests: {cpu: 100m, memory: 200Mi}
-            limits: {cpu: 500m, memory: 512Mi}
-          # Both probes set timeoutSeconds explicitly. The Kubernetes default of 1s is too
-          # tight for the arm64 Raspberry Pi nodes this runs on: the weakest node sits close
-          # to its memory limit, so an ordinary load spike pushes /health past one second,
-          # the liveness probe fails failureThreshold times in a row and kubelet restarts a
-          # container that was only busy.
+            # Startup (imports, litellm in particular) is single-threaded and CPU-bound; at 500m
+            # the CFS quota throttled it so hard that the port opened only after the liveness
+            # window. One full core is cheap on ms01-k3s.
+            limits: {cpu: "1", memory: 512Mi}
+          # Both probes set timeoutSeconds explicitly; the Kubernetes default of 1s is too tight
+          # once the node is under load. The startup probe gives the slow first import up to
+          # five minutes before liveness takes over, so a slow start is never restarted midway
+          # (2026-12-01: litellm 1.111.0 started too slowly for the old 70 s liveness window).
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
           readinessProbe:
             httpGet: {path: /health, port: 8000}
             initialDelaySeconds: 10

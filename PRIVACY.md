@@ -68,4 +68,4 @@ the Qdrant volume or the SQLite files that the operator made are not touched by 
 
 ## Source
 
-This service is open source (AGPL-3.0): <https://github.com/lukislp/studylife-ai>.
+This service is open source (AGPL-3.0): <https://github.com/lukislp/studyatrium-ai>.

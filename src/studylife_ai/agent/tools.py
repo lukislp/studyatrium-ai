@@ -47,7 +47,11 @@ def build_tools(
 ) -> list[BaseTool]:
     @tool
     async def list_courses() -> list[dict[str, object]]:
-        """List all courses with their id, name, code, and ECTS.
+        """List the active courses with their id, name, code, and ECTS.
+
+        Archived courses are not listed: they cannot receive new sessions or notes.
+        An empty result means the user has no active course - say so and do not
+        guess an id; a note can still be saved without a course.
 
         StudyAtrium's API validates course_id against the user's own catalog
         when creating a session or note - an id that doesn't exist gets
@@ -57,7 +61,11 @@ def build_tools(
         create_study_session or save_note - never guess or invent one.
         """
         courses = await studylife.get_courses()
-        return [{"id": c.id, "name": c.name, "code": c.code, "ects": c.ects} for c in courses]
+        return [
+            {"id": c.id, "name": c.name, "code": c.code, "ects": c.ects}
+            for c in courses
+            if not c.is_archived
+        ]
 
     @tool
     async def search_notes(query: str) -> str:

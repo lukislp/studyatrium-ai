@@ -46,6 +46,13 @@ class CourseDto(_StudyLifeDto):
     topics: list[str] = []
     ects: int = 5
     group: str | None = None
+    archived_at: datetime | None = None
+    """Set once the course is archived (server 5.0.0+); archived courses stay readable
+    but must not be offered for new sessions or notes."""
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
 
 
 class StudySessionDto(_StudyLifeDto):

@@ -301,7 +301,7 @@ async def test_sync_reingests_a_session_whose_fingerprint_predates_the_schema_bu
     monkeypatch: MonkeyPatch,
 ) -> None:
     """Migration regression test (see docs/decisions.md "Structured session dates"):
-    fingerprint_session() was bumped with a schema marker specifically so an
+    sync_module.fingerprint_session() was bumped with a schema marker specifically so an
     already-ingested session (whose stored fingerprint is the pre-bump hash) looks "changed" on
     the next sync and gets re-upserted with the new session_start field - otherwise it would
     never get backfilled, since its actual content never changed."""
@@ -319,6 +319,43 @@ async def test_sync_reingests_a_session_whose_fingerprint_predates_the_schema_bu
     fake_store.replace_entity.assert_awaited_once()
     _, kwargs = fake_store.replace_entity.call_args
     assert kwargs["metadata"].session_start == "2026-08-01T10:00:00"
+
+
+def test_session_fingerprint_changes_when_the_course_id_changes() -> None:
+    # Server 5.0.0 rewrote course ids; a session must be re-indexed, not keep a stale payload.
+    assert sync_module.fingerprint_session(
+        _session(42, course_id=6)
+    ) != sync_module.fingerprint_session(_session(42, course_id=100006))
+
+
+def test_course_goal_fingerprint_changes_when_the_course_id_changes() -> None:
+    assert sync_module.fingerprint_course_goal(
+        _course_goal(6)
+    ) != sync_module.fingerprint_course_goal(_course_goal(100006))
+
+
+async def test_sync_reingests_a_session_whose_course_id_was_rewritten(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    old = _session(42, course_id=6)
+    fake_client = FakeStudyLifeClient(sessions=[_session(42, course_id=100006)])
+    fake_store = FakeQdrantStore(known={("session", 42): sync_module.fingerprint_session(old)})
+
+    await _run_sync_all(monkeypatch, fake_client, fake_store)
+
+    fake_store.replace_entity.assert_awaited_once()
+    _, kwargs = fake_store.replace_entity.call_args
+    assert kwargs["metadata"].course_id == 100006
+
+
+async def test_sync_leaves_an_unchanged_session_alone(monkeypatch: MonkeyPatch) -> None:
+    session = _session(42, course_id=6)
+    fake_client = FakeStudyLifeClient(sessions=[session])
+    fake_store = FakeQdrantStore(known={("session", 42): sync_module.fingerprint_session(session)})
+
+    await _run_sync_all(monkeypatch, fake_client, fake_store)
+
+    fake_store.replace_entity.assert_not_awaited()
 
 
 async def test_sync_ingests_new_course_goal_keyed_by_course_id(monkeypatch: MonkeyPatch) -> None:

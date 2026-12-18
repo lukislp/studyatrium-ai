@@ -143,3 +143,13 @@ def test_course_goal_dto_parses_all_fields() -> None:
     assert goal.grade == 1.3
     assert goal.completed_topics == "Eigenwerte, Matrizen"
     assert goal.tag == "wichtig"
+
+
+def test_course_dto_reads_archived_at() -> None:
+    from studylife_ai.studylife.models import CourseDto
+
+    active = CourseDto.model_validate({"id": 1})
+    archived = CourseDto.model_validate({"id": 2, "archivedAt": "2026-12-01T00:00:00Z"})
+
+    assert not active.is_archived
+    assert archived.is_archived

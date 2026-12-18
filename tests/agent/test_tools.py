@@ -47,6 +47,35 @@ async def test_list_courses_returns_id_name_code_ects() -> None:
     assert result == [{"id": 6, "name": "Lineare Algebra", "code": "MATH101", "ects": 5}]
 
 
+async def test_list_courses_omits_archived_courses() -> None:
+    fake_studylife = AsyncMock()
+    fake_studylife.get_courses.return_value = [
+        CourseDto(id=100001, name="Aktiv", code="A1", ects=5),
+        CourseDto.model_validate(
+            {
+                "id": 100002,
+                "name": "Alt",
+                "code": "B1",
+                "ects": 5,
+                "archivedAt": "2026-12-01T00:00:00Z",
+            }
+        ),
+    ]
+    tool = _tools_with(studylife=fake_studylife)["list_courses"]
+
+    result = await tool.ainvoke({})
+
+    assert result == [{"id": 100001, "name": "Aktiv", "code": "A1", "ects": 5}]
+
+
+async def test_list_courses_handles_an_empty_catalog() -> None:
+    fake_studylife = AsyncMock()
+    fake_studylife.get_courses.return_value = []
+    tool = _tools_with(studylife=fake_studylife)["list_courses"]
+
+    assert await tool.ainvoke({}) == []
+
+
 async def test_search_notes_filters_to_note_content_type(monkeypatch: MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 

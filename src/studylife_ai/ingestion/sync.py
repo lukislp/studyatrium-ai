@@ -102,20 +102,30 @@ def fingerprint_course(course: CourseDto) -> str:
     return hashlib.sha256(render_course(course).encode()).hexdigest()
 
 
+# Bumped whenever the stored payload shape changes without the rendered text changing, so every
+# session/goal looks "changed" once and is re-indexed. History: 2 = session_start field,
+# 3 = course_id is part of the fingerprint (server 5.0.0 rewrote course ids; payloads kept the
+# old ids).
+_PAYLOAD_SCHEMA = 3
+
+
 def fingerprint_session(session: StudySessionDto) -> str:
-    # "|schema=2" is a one-time migration bump (see docs/decisions.md "Structured session
-    # dates"): adding the session_start payload field didn't change render_session()'s text, so
-    # without this every already-ingested session would look "unchanged" forever and never get
-    # re-upserted with the new field - the diff in sync_content_type() is purely a fingerprint
-    # comparison, it has no other way to know the payload shape itself changed. Bumping the
-    # fingerprint makes every session look "changed" exactly once, on the next sync tick after
-    # this deploys; safe to remove this suffix (or reuse the trick with a new number) the next
-    # time such a payload-only migration is needed.
-    return hashlib.sha256((render_session(session) + "|schema=2").encode()).hexdigest()
+    """Hash of the rendered session plus everything stored in the payload but not rendered.
+
+    The course id is included because it is a filter/match key in the payload: when course ids
+    change (server 5.0.0 rewrote them), the session must be re-indexed instead of keeping a
+    stale `course_id`. The schema marker forces one re-index after payload-shape changes (see
+    docs/decisions.md "Structured session dates").
+    """
+    raw = f"{render_session(session)}|course_id={session.course_id}|schema={_PAYLOAD_SCHEMA}"
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def fingerprint_course_goal(goal: CourseGoalDto) -> str:
-    return hashlib.sha256(render_course_goal(goal).encode()).hexdigest()
+    """Like `fingerprint_session`: includes the course id and the payload schema marker so a
+    course id change or payload-shape change re-indexes the goal."""
+    raw = f"{render_course_goal(goal)}|course_id={goal.course_id}|schema={_PAYLOAD_SCHEMA}"
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 async def sync_content_type[T](
